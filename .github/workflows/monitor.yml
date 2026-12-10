@@ -4,7 +4,12 @@ on:
   schedule:
     # Every 5 minutes (GitHub's minimum). Odd minute offsets avoid the busiest slots.
     - cron: "3-58/5 * * * *"
-  workflow_dispatch:   # lets you press "Run workflow" manually to test
+  workflow_dispatch:   # lets you press "Run workflow" manually
+    inputs:
+      send_test:
+        description: "Send a test message to Discord (tick this to test your webhook)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write      # needed to save monitor_state.json back to the repo
@@ -30,7 +35,13 @@ jobs:
       - name: Run checks
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: python spacex_monitor.py --once
+          SEND_TEST: ${{ github.event.inputs.send_test }}
+        run: |
+          if [ "$SEND_TEST" = "true" ]; then
+            python spacex_monitor.py --test
+          else
+            python spacex_monitor.py --once
+          fi
 
       - name: Save state
         run: |
