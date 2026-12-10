@@ -29,6 +29,10 @@ import requests
 # (On GitHub Actions this is read from a secret instead, so leave this line as it is there.)
 WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL") or "PASTE_YOUR_DISCORD_WEBHOOK_URL_HERE"
 
+# Your Discord user ID. Alerts start with an @mention of you so your phone notifies you.
+# (Not a secret. Leave as "" to turn mentions off.)
+PING_USER_ID = "1278128407804383376"
+
 # How often to check, in seconds (15 = every ~15-20 seconds; a small random delay is added)
 CHECK_EVERY_SECONDS = 15
 
@@ -81,14 +85,20 @@ def log(msg):
 # Discord
 # ---------------------------------------------------------------------------
 
-def send_discord(message):
+def send_discord(message, ping=False):
     if "PASTE_YOUR" in WEBHOOK_URL:
         log("No Discord webhook set - would have sent: " + message)
         return False
-    message = message[:1900]
+    payload = {}
+    if ping and PING_USER_ID:
+        message = f"<@{PING_USER_ID}> " + message
+        payload["allowed_mentions"] = {"users": [PING_USER_ID]}
+    else:
+        payload["allowed_mentions"] = {"parse": []}
+    payload["content"] = message[:1900]
     for _ in range(3):
         try:
-            r = requests.post(WEBHOOK_URL, json={"content": message}, timeout=20)
+            r = requests.post(WEBHOOK_URL, json=payload, timeout=20)
             if r.status_code == 429:  # rate limited
                 wait = 2
                 try:
@@ -218,11 +228,13 @@ def run_url_checks(state):
             if label == "LIVE":
                 kind = "streaming playlist" if name.lower().endswith(".m3u8") else human_size(size)
                 send_discord(
-                    f"\U0001F680 **IT'S LIVE!** {name} ({kind})\n{url}"
+                    f"\U0001F680 **IT'S LIVE!** {name} ({kind})\n{url}",
+                    ping=True,
                 )
             elif prev is not None:
                 send_discord(
-                    f"\u26A0\uFE0F Status change for {name}: {prev} -> {label}\n{url}"
+                    f"\u26A0\uFE0F Status change for {name}: {prev} -> {label}\n{url}",
+                    ping=True,
                 )
             first_run_for[url] = label
             save_state(state)
@@ -280,7 +292,7 @@ def run_playlist_check(state):
         if len(new) > 20:
             lines.append(f"...and {len(new) - 20} more")
         lines.append(PLAYLIST_API)
-        send_discord("\n".join(lines))
+        send_discord("\n".join(lines), ping=True)
         log(f"  playlist API: {len(new)} new values")
     else:
         log("  playlist API: no change")
@@ -309,7 +321,7 @@ def main():
     state = load_state()
 
     if "--test" in args:
-        ok = send_discord("\u2705 Test message from your SpaceX monitor. Discord is connected.")
+        ok = send_discord("\u2705 Test message from your SpaceX monitor. Discord is connected.", ping=True)
         log("Discord test " + ("sent." if ok else "FAILED - check your webhook URL."))
         run_checks(state)
         return
