@@ -1,0 +1,40 @@
+name: SpaceX monitor
+
+on:
+  schedule:
+    # Every 5 minutes (GitHub's minimum). Odd minute offsets avoid the busiest slots.
+    - cron: "3-58/5 * * * *"
+  workflow_dispatch:   # lets you press "Run workflow" manually to test
+
+permissions:
+  contents: write      # needed to save monitor_state.json back to the repo
+
+concurrency:
+  group: spacex-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install requests
+        run: pip install requests
+
+      - name: Run checks
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python spacex_monitor.py --once
+
+      - name: Save state
+        run: |
+          git config user.name "monitor-bot"
+          git config user.email "monitor-bot@users.noreply.github.com"
+          git add monitor_state.json
+          git diff --cached --quiet || (git commit -m "Update monitor state" && git push)
